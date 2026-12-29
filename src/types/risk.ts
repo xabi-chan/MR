@@ -14,7 +14,8 @@ export type NavTab =
   | 'pemantauan'
   | 'konteks'
   | 'kriteria'
-  | 'import-export';
+  | 'import-export'
+  | 'users';
 
 export type ScopeMode = 'unique' | 'all' | string; // 'unique' | 'all' | unitId
 

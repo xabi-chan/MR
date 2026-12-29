@@ -68,11 +68,6 @@ export function RiskHeatmap({
             {title && <h3 className="text-sm font-semibold text-slate-900">{title}</h3>}
             {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
           </div>
-          {unmapped > 0 && (
-            <span className="text-xs text-slate-500 tabular-nums shrink-0">
-              {unmapped} belum dinilai
-            </span>
-          )}
         </div>
       )}
 

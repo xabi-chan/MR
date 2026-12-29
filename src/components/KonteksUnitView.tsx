@@ -44,69 +44,64 @@ export function KonteksUnitView({
   const unitRisks = allRisks.filter((r) => r.unitId === selectedUnit.id);
   const tinggiPlus = unitRisks.filter((r) => r.inhLevel === 'Ekstrim' || r.inhLevel === 'Tinggi').length;
 
+  const isSingleUnit = units.length === 1;
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Left: Unit Directory */}
-      <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Daftar Unit ({units.length} Bagian & Cabang)
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Pilih unit untuk melihat penetapan konteks & pelaporan.
-          </p>
-        </div>
-        <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
-          {units.map((u) => {
-            const count = allRisks.filter((r) => r.unitId === u.id).length;
-            const isActive = u.id === selectedUnit.id;
-            return (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => {
-                  setSelectedId(u.id);
-                  setEditing(false);
-                  setDraft(null);
-                }}
-                className={`w-full px-4 py-3 text-left transition-colors flex items-center justify-between gap-3 ${
-                  isActive ? 'bg-[#0f3d6e] text-white' : 'hover:bg-sky-50/50 text-slate-900'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-medium truncate">{u.shortName}</div>
-                  <div className={`text-[11px] mt-0.5 truncate ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
-                    {u.group}
-                    {u.isDuplicateTemplate ? ' · Draf Template' : ' · Aktif'}
+    <div className={`grid grid-cols-1 ${isSingleUnit ? '' : 'lg:grid-cols-12'} gap-6 items-start`}>
+      {/* Left: Unit Directory (only when multiple units are visible) */}
+      {!isSingleUnit && (
+        <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Daftar Unit ({units.length} Bagian & Cabang)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pilih unit untuk melihat penetapan konteks & pelaporan.
+            </p>
+          </div>
+          <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
+            {units.map((u) => {
+              const count = allRisks.filter((r) => r.unitId === u.id).length;
+              const isActive = u.id === selectedUnit.id;
+              return (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(u.id);
+                    setEditing(false);
+                    setDraft(null);
+                  }}
+                  className={`w-full px-4 py-3 text-left transition-colors flex items-center justify-between gap-3 ${
+                    isActive ? 'bg-[#0f3d6e] text-white' : 'hover:bg-sky-50/50 text-slate-900'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium truncate">{u.shortName}</div>
+                    <div className={`text-[11px] mt-0.5 truncate ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                      {u.group}
+                    </div>
                   </div>
-                </div>
-                <span className={`font-mono text-xs tabular-nums shrink-0 ${isActive ? 'text-slate-200' : 'text-slate-500'}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </aside>
+                  <span className={`font-mono text-xs tabular-nums shrink-0 ${isActive ? 'text-slate-200' : 'text-slate-500'}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+      )}
 
       {/* Right: Unit Detail (01. Penetapan Konteks & 6. Pelaporan) */}
-      <section className="lg:col-span-8 space-y-6">
+      <section className={`${isSingleUnit ? '' : 'lg:col-span-8'} space-y-6`}>
         <div className="bg-white border border-slate-200 rounded-lg p-5">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
               <div className="flex items-center gap-2 text-xs text-slate-500">
                 <Building2 className="w-3.5 h-3.5" />
                 <span>{selectedUnit.group}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono">{selectedUnit.sourceFile}</span>
               </div>
               <h2 className="text-xl font-semibold text-slate-900 mt-1">{selectedUnit.fullName}</h2>
-              {selectedUnit.isDuplicateTemplate && (
-                <p className="text-xs text-amber-800 mt-1.5">
-                  Catatan: File Excel asal unit ini masih berisi salinan identik draf cabang yang belum diisi skor residual.
-                  Ubah konteks atau perbarui skor risikonya untuk menandainya sebagai data aktif.
-                </p>
-              )}
             </div>
 
             <div className="flex items-center gap-2 shrink-0">

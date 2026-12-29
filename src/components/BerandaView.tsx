@@ -1,418 +1,290 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
-  LayoutDashboard,
-  Grid3X3,
-  TableProperties,
-  ClipboardCheck,
-  Building2,
-  BookOpen,
-  FileSpreadsheet,
   ArrowRight,
-  Plus,
-  ShieldAlert,
+  Check,
   CheckCircle2,
+  ChevronRight,
+  Clock,
+  ShieldAlert,
   Layers,
-  Activity,
 } from 'lucide-react';
-import type { NavTab, RiskItem, UnitProfile } from '../types/risk';
+import type { MonitoringStatus, NavTab, RiskItem } from '../types/risk';
+import { RISK_LEVEL_META } from '../lib/riskMatrix';
 
 interface BerandaViewProps {
-  units: UnitProfile[];
-  allRisks: RiskItem[];
+  scopedRisks: RiskItem[];
+  scopeLabel: string;
   onNavigate: (tab: NavTab) => void;
-  onJumpToUnit: (unitId: string) => void;
-  onAddRisk: () => void;
+  onJumpToRegister: (opts?: { mode?: 'identifikasi' | 'analisis' | 'evaluasi' }) => void;
+  onSelectRisk: (risk: RiskItem, section?: 'identifikasi' | 'analisis' | 'evaluasi' | 'pemantauan') => void;
+  onQuickUpdateRisk: (riskId: string, patch: Partial<RiskItem>) => void;
 }
 
-const HERO_IMAGE = '/src/assets/images/beranda_hero_water_utility_1798529567460.jpg';
-
 export function BerandaView({
-  units,
-  allRisks,
+  scopedRisks,
+  scopeLabel,
   onNavigate,
-  onJumpToUnit,
-  onAddRisk,
+  onJumpToRegister,
+  onSelectRisk,
+  onQuickUpdateRisk,
 }: BerandaViewProps) {
-  const [heroError, setHeroError] = useState(false);
-
   const stats = useMemo(() => {
-    const activeUnits = units.filter((u) => !u.isDuplicateTemplate);
-    const activeIds = new Set(activeUnits.map((u) => u.id));
-    const uniqueRisks = allRisks.filter((r) => activeIds.has(r.unitId));
-    const inhEkstrim = uniqueRisks.filter((r) => r.inhLevel === 'Ekstrim').length;
-    const inhTinggi = uniqueRisks.filter((r) => r.inhLevel === 'Tinggi').length;
-    const resPriority = uniqueRisks.filter(
+    const inhPriority = scopedRisks.filter(
+      (r) => r.inhLevel === 'Ekstrim' || r.inhLevel === 'Tinggi'
+    ).length;
+    const resPriority = scopedRisks.filter(
       (r) => r.resLevel === 'Ekstrim' || r.resLevel === 'Tinggi'
     ).length;
-    const rtpDone = uniqueRisks.filter((r) => r.statusPemantauan === 'Dilaksanakan').length;
-    const rtpPct = uniqueRisks.length > 0 ? Math.round((rtpDone / uniqueRisks.length) * 100) : 0;
-    const unassessedRes = uniqueRisks.filter((r) => !r.resScore).length;
-    const draftUnits = units.filter((u) => u.isDuplicateTemplate).length;
-    const totalKejadian = uniqueRisks.reduce(
-      (sum, r) =>
-        sum +
-        (r.kejadianTw1 || 0) +
-        (r.kejadianTw2 || 0) +
-        (r.kejadianTw3 || 0) +
-        (r.kejadianTw4 || 0),
-      0
-    );
+    const done = scopedRisks.filter((r) => r.statusPemantauan === 'Dilaksanakan').length;
+    const inProgress = scopedRisks.length - done;
+    const pendingList = scopedRisks
+      .filter((r) => r.statusPemantauan !== 'Dilaksanakan')
+      .sort((a, b) => (b.resScore || b.inhScore) - (a.resScore || a.inhScore))
+      .slice(0, 5);
+    const pct = scopedRisks.length > 0 ? Math.round((done / scopedRisks.length) * 100) : 0;
 
     return {
-      activeUnitCount: activeUnits.length,
-      draftUnits,
-      totalUnique: uniqueRisks.length,
-      inhEkstrim,
-      inhTinggi,
+      total: scopedRisks.length,
+      inhPriority,
       resPriority,
-      rtpDone,
-      rtpPct,
-      unassessedRes,
-      totalKejadian,
+      done,
+      inProgress,
+      pendingList,
+      pct,
     };
-  }, [units, allRisks]);
+  }, [scopedRisks]);
 
-  const shortcuts: {
-    id: NavTab;
-    title: string;
-    description: string;
-    metric: string;
-    icon: typeof LayoutDashboard;
-    accentBg: string;
-    accentText: string;
-    hoverBorder: string;
-  }[] = [
+  const steps = [
     {
-      id: 'dashboard',
-      title: 'Ringkasan Eksekutif',
-      description: 'Grafik tren risiko, perbandingan unit, dan daftar risiko prioritas utama.',
-      metric: `${stats.totalUnique} risiko unik`,
-      icon: LayoutDashboard,
-      accentBg: 'bg-sky-50',
-      accentText: 'text-sky-700',
-      hoverBorder: 'hover:border-sky-300',
+      num: '1',
+      label: 'Daftar Risiko',
+      sub: `${stats.total} risiko`,
+      accent: 'bg-sky-600 text-white',
+      hover: 'hover:border-sky-400',
+      onClick: () => onJumpToRegister({ mode: 'identifikasi' }),
     },
     {
-      id: 'peta',
-      title: 'Peta Risiko 5×5',
-      description: 'Matriks non-perkalian interaktif Inherent, Residual, Treated & Selera Risiko.',
-      metric: `${stats.resPriority} residual tinggi/ekstrim`,
-      icon: Grid3X3,
-      accentBg: 'bg-rose-50',
-      accentText: 'text-rose-700',
-      hoverBorder: 'hover:border-rose-300',
+      num: '2',
+      label: 'Nilai & Kontrol',
+      sub: `${stats.inhPriority} prioritas awal`,
+      accent: 'bg-indigo-600 text-white',
+      hover: 'hover:border-indigo-400',
+      onClick: () => onJumpToRegister({ mode: 'analisis' }),
     },
     {
-      id: 'register',
-      title: 'Register & Analisis',
-      description: 'Tabel identifikasi, penilaian skor otomatis, serta rencana tindak pengendalian.',
-      metric: `${stats.unassessedRes} perlu skor residual`,
-      icon: TableProperties,
-      accentBg: 'bg-indigo-50',
-      accentText: 'text-indigo-700',
-      hoverBorder: 'hover:border-indigo-300',
+      num: '3',
+      label: 'Rencana Mitigasi',
+      sub: `${stats.resPriority} acuan RKAP`,
+      accent: 'bg-[#0f3d6e] text-white',
+      hover: 'hover:border-[#0f3d6e]',
+      onClick: () => onJumpToRegister({ mode: 'evaluasi' }),
     },
     {
-      id: 'pemantauan',
-      title: 'Pemantauan RTP',
-      description: 'Lacak realisasi mitigasi dan rekap keterjadian risiko Triwulan I–IV.',
-      metric: `${stats.rtpDone} / ${stats.totalUnique} selesai · ${stats.totalKejadian} kejadian`,
-      icon: ClipboardCheck,
-      accentBg: 'bg-emerald-50',
-      accentText: 'text-emerald-700',
-      hoverBorder: 'hover:border-emerald-300',
+      num: '4',
+      label: 'Update Progres',
+      sub: `${stats.done}/${stats.total} selesai`,
+      subTone: 'text-emerald-700',
+      accent: 'bg-emerald-600 text-white',
+      hover: 'hover:border-emerald-400',
+      onClick: () => onNavigate('pemantauan'),
     },
     {
-      id: 'konteks',
-      title: 'Unit & Konteks',
-      description: 'Kelola pemilik risiko, sasaran strategis, pemangku kepentingan & jadwal lapor.',
-      metric: `${stats.activeUnitCount} aktif · ${stats.draftUnits} draf template`,
-      icon: Building2,
-      accentBg: 'bg-teal-50',
-      accentText: 'text-teal-700',
-      hoverBorder: 'hover:border-teal-300',
-    },
-    {
-      id: 'kriteria',
-      title: 'Kriteria & Matriks',
-      description: 'Standar skala Dampak (1a), Probabilitas (1b), Matriks 5×5 (1c) & Peringkat (1d).',
-      metric: 'Referensi ISO 31000',
-      icon: BookOpen,
-      accentBg: 'bg-amber-50',
-      accentText: 'text-amber-700',
-      hoverBorder: 'hover:border-amber-300',
+      num: '5',
+      label: 'Peta & Laporan',
+      sub: 'Grafik & Excel',
+      accent: 'bg-rose-600 text-white',
+      hover: 'hover:border-rose-400',
+      onClick: () => onNavigate('dashboard'),
     },
   ];
 
-  const activeUnits = useMemo(
-    () => units.filter((u) => !u.isDuplicateTemplate),
-    [units]
-  );
-  const draftUnitsList = useMemo(
-    () => units.filter((u) => u.isDuplicateTemplate),
-    [units]
-  );
+  const markDone = (risk: RiskItem) => {
+    const next: MonitoringStatus =
+      risk.statusPemantauan === 'Dilaksanakan' ? 'Sebagian' : 'Dilaksanakan';
+    onQuickUpdateRisk(risk.id, { statusPemantauan: next });
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Editorial Hero Banner */}
-      <section className="relative rounded-xl overflow-hidden bg-gradient-to-br from-[#0b223f] via-[#0e325c] to-[#125578] min-h-[250px] flex items-end shadow-sm">
-        {!heroError && (
-          <img
-            src={HERO_IMAGE}
-            alt="Arsitektur modern pengelolaan infrastruktur air"
-            referrerPolicy="no-referrer"
-            onError={() => setHeroError(true)}
-            className="absolute inset-0 w-full h-full object-cover object-center"
-          />
-        )}
-        <div
-          className="absolute inset-0 bg-gradient-to-r from-[#07192f]/92 via-[#0a2545]/78 to-[#0a2545]/28"
-          aria-hidden="true"
-        />
-
-        <div className="relative z-10 w-full p-6 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="text-xs font-medium text-sky-200 tracking-wide">
-              ISO 31000 · {units.length} Bagian & Cabang · Matriks 5×5 Non-Perkalian
-            </div>
-            <h2 className="mt-2 text-2xl sm:text-3xl lg:text-[2.15rem] font-semibold tracking-tight text-white leading-tight text-balance">
-              Pusat Kendali & Pintasan Manajemen Risiko
-            </h2>
-            <p className="mt-2.5 text-sm text-slate-200/95 leading-relaxed max-w-xl">
-              Akses cepat ke seluruh modul evaluasi, pemetaan risiko, pemantauan RTP triwulanan,
-              hingga register masing-masing bagian dan cabang dari satu beranda terpadu.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigate('dashboard')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#0b223f] bg-white rounded-lg hover:bg-sky-50 transition-colors whitespace-nowrap shrink-0 shadow-sm"
-            >
-              Buka Ringkasan
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onAddRisk}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-white bg-white/15 hover:bg-white/25 border border-white/25 backdrop-blur-xs rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              Tambah Risiko
-            </button>
-          </div>
+    <div className="space-y-5">
+      {/* Compact Header Summary */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Ringkasan Progres
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            {scopeLabel} · pilih langkah dari kiri ke kanan untuk mengisi atau memperbarui data.
+          </p>
         </div>
-      </section>
+        <div className="text-xs font-medium text-slate-600 tabular-nums">
+          Progres keseluruhan: <strong className="font-mono text-emerald-700">{stats.pct}%</strong>
+        </div>
+      </div>
 
-      {/* 4-column Live KPI Strip */}
+      {/* 4 Compact Clickable Summary Numbers */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-slate-500">Total Risiko Unik</div>
-            <div className="mt-2 text-2xl sm:text-3xl font-semibold text-slate-900 font-mono tabular-nums leading-none">
-              {stats.totalUnique}
-            </div>
-            <div className="mt-2 text-xs text-slate-500">
-              dari {stats.activeUnitCount} unit aktif
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
-            <Layers className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-slate-500">Ekstrim & Tinggi</div>
-            <div className="mt-2 text-2xl sm:text-3xl font-semibold text-rose-700 font-mono tabular-nums leading-none">
-              {stats.inhEkstrim + stats.inhTinggi}
-            </div>
-            <div className="mt-2 text-xs text-slate-500 tabular-nums">
-              {stats.inhEkstrim} Ekstrim · {stats.inhTinggi} Tinggi
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
-            <ShieldAlert className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-slate-500">Realisasi RTP</div>
-            <div className="mt-2 text-2xl sm:text-3xl font-semibold text-emerald-700 font-mono tabular-nums leading-none">
-              {stats.rtpPct}%
-            </div>
-            <div className="mt-2 text-xs text-slate-500 tabular-nums">
-              {stats.rtpDone} / {stats.totalUnique} dilaksanakan
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-slate-500">Total Kejadian</div>
-            <div className="mt-2 text-2xl sm:text-3xl font-semibold text-indigo-700 font-mono tabular-nums leading-none">
-              {stats.totalKejadian}
-            </div>
-            <div className="mt-2 text-xs text-slate-500">
-              tercatat TW I–IV
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
-            <Activity className="w-5 h-5" />
-          </div>
-        </div>
-      </section>
-
-      {/* Main Sub-Module Shortcut Grid */}
-      <section>
-        <div className="mb-3.5 flex items-baseline justify-between gap-4">
-          <div>
-            <h3 className="text-base font-semibold text-slate-900">Pintasan Modul Utama</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Pilih menu di bawah ini untuk langsung bekerja di tiap bagian aplikasi.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {shortcuts.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                className={`group text-left bg-white border border-slate-200/80 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150 hover:shadow-md hover:-translate-y-0.5 ${item.hoverBorder} flex flex-col justify-between min-h-[164px]`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className={`w-11 h-11 rounded-lg ${item.accentBg} ${item.accentText} flex items-center justify-center shrink-0`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-slate-900 shrink-0 mt-1" />
-                </div>
-
-                <div className="mt-4">
-                  <div className="text-base font-semibold text-slate-900">{item.title}</div>
-                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">{item.description}</p>
-                  <div className="mt-3 pt-3 border-t border-slate-100 text-xs font-medium text-slate-700 font-mono tabular-nums">
-                    {item.metric}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Utility shortcut bar for Import & Export */}
         <button
           type="button"
-          onClick={() => onNavigate('import-export')}
-          className="mt-4 w-full group bg-gradient-to-r from-[#0d2d52] to-[#13517a] text-white rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:opacity-95 transition-opacity text-left shadow-sm"
+          onClick={() => onJumpToRegister({ mode: 'identifikasi' })}
+          className="text-left bg-white border border-slate-200/80 hover:border-sky-300 rounded-xl px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors flex items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-              <FileSpreadsheet className="w-5 h-5 text-sky-100" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold">Import & Export Excel (.xlsx)</div>
-              <div className="text-xs text-sky-100/85 mt-0.5">
-                Unggah banyak file Excel unit sekaligus, unduh laporan konsolidasi 4 sheet, atau cadangkan data JSON.
-              </div>
+          <div>
+            <div className="text-xs text-slate-500">Total Risiko</div>
+            <div className="mt-1 text-2xl font-semibold text-slate-900 font-mono tabular-nums">
+              {stats.total}
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-white shrink-0 group-hover:translate-x-0.5 transition-transform">
-            Buka Menu
-            <ArrowRight className="w-4 h-4" />
-          </span>
+          <Layers className="w-5 h-5 text-sky-600 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('peta')}
+          className="text-left bg-white border border-slate-200/80 hover:border-rose-300 rounded-xl px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors flex items-center justify-between gap-3"
+        >
+          <div>
+            <div className="text-xs text-slate-500">Prioritas (Acuan RKAP)</div>
+            <div className="mt-1 text-2xl font-semibold text-rose-700 font-mono tabular-nums">
+              {stats.resPriority}
+            </div>
+          </div>
+          <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('pemantauan')}
+          className="text-left bg-white border border-slate-200/80 hover:border-amber-300 rounded-xl px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors flex items-center justify-between gap-3"
+        >
+          <div>
+            <div className="text-xs text-slate-500">Dalam Proses</div>
+            <div className="mt-1 text-2xl font-semibold text-amber-700 font-mono tabular-nums">
+              {stats.inProgress}
+            </div>
+          </div>
+          <Clock className="w-5 h-5 text-amber-600 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('pemantauan')}
+          className="text-left bg-white border border-slate-200/80 hover:border-emerald-300 rounded-xl px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors flex items-center justify-between gap-3"
+        >
+          <div>
+            <div className="text-xs text-slate-500">Selesai Dikerjakan</div>
+            <div className="mt-1 text-2xl font-semibold text-emerald-700 font-mono tabular-nums">
+              {stats.done}
+              <span className="text-xs font-sans font-normal text-slate-400 ml-1">/{stats.total}</span>
+            </div>
+          </div>
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
         </button>
       </section>
 
-      {/* Quick Shortcuts per Unit / Bagian / Cabang */}
-      <section className="bg-white border border-slate-200/80 rounded-xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="mb-4 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+      {/* Side-by-side 5-Step Ordered Bar */}
+      <section className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          {steps.map((s, idx) => (
+            <button
+              key={s.num}
+              type="button"
+              onClick={s.onClick}
+              className={`group flex items-center gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50/60 hover:bg-white transition-all text-left ${s.hover}`}
+            >
+              <span className={`w-7 h-7 rounded-md text-xs font-mono font-bold flex items-center justify-center shrink-0 ${s.accent}`}>
+                {s.num}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-slate-900 truncate">{s.label}</div>
+                <div className={`text-[11px] truncate tabular-nums ${s.subTone || 'text-slate-500'}`}>
+                  {s.sub}
+                </div>
+              </div>
+              {idx < steps.length - 1 ? (
+                <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 shrink-0 hidden lg:block" />
+              ) : (
+                <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 shrink-0" />
+              )}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Compact Actionable Queue: Mark Progress in One Click */}
+      <section className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">
-              Akses Cepat per Bagian & Cabang
-            </h3>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Perlu Diupdate ({stats.inProgress} risiko belum selesai)
+            </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Klik salah satu unit untuk membuka langsung register risiko bagian tersebut.
+              Klik <strong>Tandai Selesai</strong> jika mitigasinya sudah dikerjakan, atau <strong>Update</strong> untuk mengisi catatan.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('konteks')}
-            className="text-xs font-medium text-[#0f3d6e] hover:underline whitespace-nowrap shrink-0 self-start sm:self-auto"
+            onClick={() => onNavigate('pemantauan')}
+            className="text-xs font-medium text-[#0f3d6e] hover:underline whitespace-nowrap shrink-0"
           >
-            Kelola profil unit →
+            Lihat semua →
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-          {activeUnits.map((u) => {
-            const rs = allRisks.filter((r) => r.unitId === u.id);
-            const highCount = rs.filter(
-              (r) => r.inhLevel === 'Ekstrim' || r.inhLevel === 'Tinggi'
-            ).length;
-            const doneCount = rs.filter((r) => r.statusPemantauan === 'Dilaksanakan').length;
-            const pct = rs.length > 0 ? Math.round((doneCount / rs.length) * 100) : 0;
-
-            return (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => onJumpToUnit(u.id)}
-                className="group text-left p-3.5 rounded-lg border border-slate-200 hover:border-[#0f3d6e] hover:bg-sky-50/40 transition-all duration-150"
+        {stats.pendingList.length === 0 ? (
+          <div className="px-5 py-10 text-center text-sm text-emerald-700 font-medium">
+            Semua risiko aktif sudah ditandai selesai dikerjakan.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {stats.pendingList.map((r) => (
+              <div
+                key={r.id}
+                className="px-5 py-3 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900 group-hover:text-[#0f3d6e] leading-snug">
-                    {u.shortName}
-                  </span>
-                  <span className="text-xs font-mono font-semibold text-slate-700 tabular-nums shrink-0">
-                    {rs.length}
-                  </span>
-                </div>
-                <div className="mt-1 text-[11px] text-slate-500">
-                  {u.group} · <span className={highCount > 0 ? 'text-rose-700 font-medium' : ''}>{highCount} prioritas</span>
-                </div>
-                <div className="mt-2.5 flex items-center gap-2">
-                  <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-500 rounded-full transition-all duration-300"
-                      style={{ width: `${pct}%` }}
-                    />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                    <span className="font-mono text-slate-600">{r.code}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{r.unitName}</span>
+                    {r.resLevel && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className={RISK_LEVEL_META[r.resLevel].textClass}>
+                          {r.resLevel}
+                        </span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span>{r.statusPemantauan}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-500 tabular-nums shrink-0">
-                    {pct}%
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectRisk(r, 'pemantauan')}
+                    className="text-left text-sm font-medium text-slate-900 hover:text-[#0f3d6e] hover:underline mt-0.5 line-clamp-1"
+                  >
+                    {r.pernyataan}
+                  </button>
                 </div>
-              </button>
-            );
-          })}
-        </div>
 
-        {draftUnitsList.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-slate-100">
-            <div className="text-xs font-medium text-slate-500 mb-2.5">
-              Unit Draf Template (belum diisi skor residual):
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {draftUnitsList.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => onJumpToUnit(u.id)}
-                  className="px-3 py-1.5 text-xs font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 rounded-md transition-colors whitespace-nowrap"
-                >
-                  {u.shortName} · Lengkapi data
-                </button>
-              ))}
-            </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onSelectRisk(r, 'pemantauan')}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+                  >
+                    Update
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => markDone(r)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-md whitespace-nowrap transition-colors"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Tandai Selesai
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>

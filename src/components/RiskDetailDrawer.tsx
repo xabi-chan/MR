@@ -13,32 +13,36 @@ import {
   calcRiskScore,
 } from '../lib/riskMatrix';
 
+export type DrawerSection = 'identifikasi' | 'analisis' | 'evaluasi' | 'pemantauan';
+
 interface RiskDetailDrawerProps {
   risk: RiskItem | null;
   isNew?: boolean;
+  initialSection?: DrawerSection;
   units: UnitProfile[];
   onClose: () => void;
   onSave: (risk: RiskItem, isNew: boolean) => void;
   onDelete?: (riskId: string) => void;
 }
 
-type DrawerSection = 'identifikasi' | 'analisis' | 'evaluasi' | 'pemantauan';
-
 export function RiskDetailDrawer({
   risk,
   isNew = false,
+  initialSection = 'identifikasi',
   units,
   onClose,
   onSave,
   onDelete,
 }: RiskDetailDrawerProps) {
   const [draft, setDraft] = useState<RiskItem | null>(risk);
-  const [section, setSection] = useState<DrawerSection>('identifikasi');
+  const [section, setSection] = useState<DrawerSection>(initialSection);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     setDraft(risk);
-    setSection('identifikasi');
-  }, [risk]);
+    setSection(initialSection);
+    setConfirmDelete(false);
+  }, [risk, initialSection]);
 
   if (!draft) return null;
 
@@ -132,10 +136,10 @@ export function RiskDetailDrawer({
         <div className="px-6 pt-3 border-b border-slate-200 flex items-center gap-1 overflow-x-auto">
           {(
             [
-              ['identifikasi', '2. Identifikasi'],
-              ['analisis', '3. Analisis'],
-              ['evaluasi', '4. Evaluasi & RTP'],
-              ['pemantauan', '5. Pemantauan'],
+              ['identifikasi', '1. Daftar Risiko'],
+              ['analisis', '2. Nilai Awal & Kontrol'],
+              ['evaluasi', '3. Mitigasi (RTP)'],
+              ['pemantauan', '4. Pantau TW I–IV'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -561,14 +565,33 @@ export function RiskDetailDrawer({
           {/* Footer actions */}
           <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
             {!isNew && onDelete ? (
-              <button
-                type="button"
-                onClick={() => onDelete(draft.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 rounded-md transition-colors whitespace-nowrap"
-              >
-                <Trash2 className="w-4 h-4" />
-                Hapus Risiko
-              </button>
+              confirmDelete ? (
+                <div className="inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onDelete(draft.id)}
+                    className="px-3 py-2 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    Ya, Hapus
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-2.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 rounded-md transition-colors whitespace-nowrap"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Hapus Risiko
+                </button>
+              )
             ) : (
               <div />
             )}
@@ -583,7 +606,7 @@ export function RiskDetailDrawer({
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#0f3d6e] rounded-md hover:bg-[#0c3159] transition-colors whitespace-nowrap"
               >
                 <Save className="w-4 h-4" />
                 {isNew ? 'Simpan Risiko' : 'Simpan Perubahan'}

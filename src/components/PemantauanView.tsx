@@ -1,18 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, Plus, RefreshCw, Check } from 'lucide-react';
 import type { MonitoringStatus, RiskItem } from '../types/risk';
 import { MONITORING_STATUS_OPTIONS, getStatusColorClass } from '../lib/riskMatrix';
+import type { DrawerSection } from './RiskDetailDrawer';
 
 interface PemantauanViewProps {
   scopedRisks: RiskItem[];
   onQuickUpdateRisk: (riskId: string, patch: Partial<RiskItem>) => void;
-  onSelectRisk: (risk: RiskItem) => void;
+  onSelectRisk: (risk: RiskItem, section?: DrawerSection) => void;
+  onAddRisk: () => void;
 }
 
 export function PemantauanView({
   scopedRisks,
   onQuickUpdateRisk,
   onSelectRisk,
+  onAddRisk,
 }: PemantauanViewProps) {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
@@ -96,40 +99,51 @@ export function PemantauanView({
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:border-slate-900 focus:outline-none"
           />
         </div>
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md">
-          {(['all', ...MONITORING_STATUS_OPTIONS] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
-                statusFilter === st
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {st === 'all' ? 'Semua' : st === 'Tidak Dilaksanakan' ? 'Tidak Jalan' : st === 'Belum Dilaporkan' ? 'Belum Lapor' : st}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md">
+            {(['all', ...MONITORING_STATUS_OPTIONS] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                  statusFilter === st
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {st === 'all' ? 'Semua' : st === 'Tidak Dilaksanakan' ? 'Tidak Jalan' : st === 'Belum Dilaporkan' ? 'Belum Lapor' : st}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onAddRisk}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#0f3d6e] rounded-lg hover:bg-[#0c3159] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Tambah Risiko
+          </button>
         </div>
       </section>
 
       {/* Inline Monitoring Table */}
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="overflow-x-auto table-scroll">
-          <table className="w-full text-left border-collapse min-w-[980px]">
+          <table className="w-full text-left border-collapse min-w-[1080px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-600">
                 <th className="py-2.5 px-4 w-[100px]">Kode</th>
                 <th className="py-2.5 px-3 w-[130px]">Unit</th>
                 <th className="py-2.5 px-3 min-w-[230px]">Risiko & Rencana RTP</th>
-                <th className="py-2.5 px-3 w-[170px]">Status Realisasi</th>
-                <th className="py-2.5 px-3 w-[140px]">Waktu Realisasi</th>
-                <th className="py-2.5 px-2 w-[62px] text-center">TW I</th>
-                <th className="py-2.5 px-2 w-[62px] text-center">TW II</th>
-                <th className="py-2.5 px-2 w-[62px] text-center">TW III</th>
-                <th className="py-2.5 px-2 w-[62px] text-center">TW IV</th>
-                <th className="py-2.5 px-3 w-[64px] text-right">Total</th>
+                <th className="py-2.5 px-3 w-[165px]">Status Realisasi</th>
+                <th className="py-2.5 px-3 w-[135px]">Waktu Realisasi</th>
+                <th className="py-2.5 px-2 w-[60px] text-center">TW I</th>
+                <th className="py-2.5 px-2 w-[60px] text-center">TW II</th>
+                <th className="py-2.5 px-2 w-[60px] text-center">TW III</th>
+                <th className="py-2.5 px-2 w-[60px] text-center">TW IV</th>
+                <th className="py-2.5 px-3 w-[60px] text-right">Total</th>
+                <th className="py-2.5 px-4 w-[210px] text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -143,7 +157,7 @@ export function PemantauanView({
                 return (
                   <tr key={r.id} className="hover:bg-slate-50 align-top">
                     <td className="py-3 px-4 font-mono text-slate-600 tabular-nums whitespace-nowrap">
-                      <button type="button" onClick={() => onSelectRisk(r)} className="hover:underline text-left">
+                      <button type="button" onClick={() => onSelectRisk(r, 'pemantauan')} className="hover:underline text-left">
                         {r.code}
                       </button>
                     </td>
@@ -151,7 +165,7 @@ export function PemantauanView({
                     <td className="py-3 px-3">
                       <button
                         type="button"
-                        onClick={() => onSelectRisk(r)}
+                        onClick={() => onSelectRisk(r, 'pemantauan')}
                         className="text-left font-medium text-slate-900 hover:underline leading-snug"
                       >
                         {r.pernyataan}
@@ -203,6 +217,38 @@ export function PemantauanView({
                     ))}
                     <td className="py-3 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
                       {total}
+                    </td>
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        {r.statusPemantauan === 'Dilaksanakan' ? (
+                          <button
+                            type="button"
+                            onClick={() => onQuickUpdateRisk(r.id, { statusPemantauan: 'Sebagian' })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 whitespace-nowrap"
+                            title="Klik untuk membuka kembali progres"
+                          >
+                            <Check className="w-3 h-3" />
+                            Selesai
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onQuickUpdateRisk(r.id, { statusPemantauan: 'Dilaksanakan' })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-600 rounded-md hover:bg-emerald-700 whitespace-nowrap"
+                          >
+                            <Check className="w-3 h-3" />
+                            Tandai Selesai
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onSelectRisk(r, 'pemantauan')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Update
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

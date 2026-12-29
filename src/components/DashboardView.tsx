@@ -9,17 +9,18 @@ import {
   CartesianGrid,
   Legend,
 } from 'recharts';
-import { ArrowRight, Info } from 'lucide-react';
+import { ArrowRight, ClipboardEdit } from 'lucide-react';
 import type { NavTab, RiskItem, RiskLevel, ScopeMode, UnitProfile } from '../types/risk';
 import { RISK_LEVEL_META, RISK_LEVEL_ORDER } from '../lib/riskMatrix';
 import { RiskHeatmap, type HeatmapStage } from './RiskHeatmap';
+import type { DrawerSection } from './RiskDetailDrawer';
 
 interface DashboardViewProps {
   units: UnitProfile[];
   scopedRisks: RiskItem[];
   allRisks: RiskItem[];
   scope: ScopeMode;
-  onSelectRisk: (risk: RiskItem) => void;
+  onSelectRisk: (risk: RiskItem, section?: DrawerSection) => void;
   onNavigate: (tab: NavTab) => void;
   onJumpToRegister: (opts?: { level?: RiskLevel; stage?: HeatmapStage; prob?: number; dampak?: number }) => void;
 }
@@ -97,20 +98,10 @@ export function DashboardView({
       .slice(0, 8);
   }, [scopedRisks]);
 
-  const duplicateCount = useMemo(
-    () => units.filter((u) => u.isDuplicateTemplate).length,
-    [units]
-  );
-
   const activeUnitCount = useMemo(
     () => units.filter((u) => !u.isDuplicateTemplate).length,
     [units]
   );
-
-  const uniqueRiskCount = useMemo(() => {
-    const activeIds = new Set(units.filter((u) => !u.isDuplicateTemplate).map((u) => u.id));
-    return allRisks.filter((r) => activeIds.has(r.unitId)).length;
-  }, [units, allRisks]);
 
   return (
     <div className="space-y-6">
@@ -157,9 +148,7 @@ export function DashboardView({
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            {stats.unassessedRes > 0
-              ? `${stats.unassessedRes} risiko belum dinilai residualnya`
-              : 'Setelah pengendalian berjalan diterapkan'}
+            Setelah pengendalian berjalan diterapkan
           </p>
         </div>
 
@@ -181,29 +170,6 @@ export function DashboardView({
           </div>
         </div>
       </section>
-
-      {/* Audit note for the 15 uploaded Excel files */}
-      {scope === 'unique' && duplicateCount > 0 && (
-        <section className="bg-slate-100/80 border border-slate-200 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed">
-            <Info className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-            <p>
-              <strong className="font-semibold text-slate-900">Hasil audit 15 file Excel:</strong>{' '}
-              {activeUnitCount} unit aktif berisi tepat <strong>{uniqueRiskCount} risiko unik</strong> (identik dengan <em>MR GABUNGAN</em>).{' '}
-              File <strong>Cabang B–E</strong> masih berupa salinan draf template cabang yang belum diisi skor residualnya,
-              sehingga dikecualikan dari angka konsolidasi agar tidak terhitung ganda.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('konteks')}
-            className="text-xs font-medium text-slate-900 hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-          >
-            Lihat status unit
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      )}
 
       {/* Heatmap + Level Comparison Chart */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
@@ -379,23 +345,23 @@ export function DashboardView({
         </div>
 
         <div className="overflow-x-auto table-scroll">
-          <table className="w-full text-left border-collapse min-w-[760px]">
+          <table className="w-full text-left border-collapse min-w-[840px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
                 <th className="py-2.5 px-4 w-[104px]">Kode</th>
-                <th className="py-2.5 px-3 w-[150px]">Unit</th>
+                <th className="py-2.5 px-3 w-[145px]">Unit</th>
                 <th className="py-2.5 px-3">Pernyataan Risiko</th>
-                <th className="py-2.5 px-3 w-[110px] text-right">Inherent</th>
-                <th className="py-2.5 px-3 w-[110px] text-right">Residual</th>
-                <th className="py-2.5 px-4 w-[140px]">Status RTP</th>
+                <th className="py-2.5 px-3 w-[100px] text-right">Inherent</th>
+                <th className="py-2.5 px-3 w-[100px] text-right">Residual</th>
+                <th className="py-2.5 px-3 w-[125px]">Status RTP</th>
+                <th className="py-2.5 px-4 w-[115px] text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {priorityRisks.map((r) => (
                 <tr
                   key={r.id}
-                  onClick={() => onSelectRisk(r)}
-                  className="hover:bg-slate-50 cursor-pointer transition-colors"
+                  className="hover:bg-slate-50 transition-colors"
                 >
                   <td className="py-3 px-4 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
                     {r.code}
@@ -404,7 +370,13 @@ export function DashboardView({
                     {r.unitName}
                   </td>
                   <td className="py-3 px-3 text-slate-900">
-                    <div className="font-medium leading-snug line-clamp-2">{r.pernyataan}</div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectRisk(r, 'identifikasi')}
+                      className="text-left font-medium hover:text-[#0f3d6e] hover:underline leading-snug line-clamp-2"
+                    >
+                      {r.pernyataan}
+                    </button>
                     <div className="text-xs text-slate-500 mt-0.5 truncate max-w-xl">
                       {r.kategori}
                       {r.penanggungJawab ? ` · PIC: ${r.penanggungJawab}` : ''}
@@ -423,11 +395,21 @@ export function DashboardView({
                       {r.resScore || '—'}
                     </div>
                     <div className={`text-[11px] font-medium ${r.resLevel ? RISK_LEVEL_META[r.resLevel].textClass : 'text-slate-400'}`}>
-                      {r.resLevel || 'Belum dinilai'}
+                      {r.resLevel || '—'}
                     </div>
                   </td>
-                  <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
+                  <td className="py-3 px-3 text-xs text-slate-700 whitespace-nowrap">
                     {r.statusPemantauan}
+                  </td>
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => onSelectRisk(r, 'evaluasi')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0f3d6e] bg-sky-50 border border-sky-200 rounded-md hover:bg-sky-100 whitespace-nowrap"
+                    >
+                      <ClipboardEdit className="w-3 h-3" />
+                      Evaluasi
+                    </button>
                   </td>
                 </tr>
               ))}

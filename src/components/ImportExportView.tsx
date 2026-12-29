@@ -213,7 +213,7 @@ export function ImportExportView({
             <h3 className="text-sm font-semibold text-slate-900">Cadangan & Pulihkan Data</h3>
             <p className="text-xs text-slate-500 mt-1 leading-relaxed">
               Semua perubahan disimpan otomatis di browser Anda. Anda dapat membuat salinan backup JSON
-              atau mengembalikan data ke kondisi awal 15 file Excel.
+              atau mengembalikan data ke kondisi awal.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

@@ -8,28 +8,34 @@ import {
   Building2,
   BookOpen,
   FileSpreadsheet,
-  Download,
-  Printer,
   Menu,
   X,
   ShieldCheck,
+  Plus,
+  Users,
+  LogOut,
 } from 'lucide-react';
 import initialDataRaw from './data/initialRiskData.json';
-import type { NavTab, RiskItem, RiskLevel, RiskWorkbookDataset, ScopeMode, UnitProfile } from './types/risk';
+import type { NavTab, RiskItem, RiskWorkbookDataset, ScopeMode, UnitProfile } from './types/risk';
+import { ADMIN_EMAIL, INITIAL_USERS, ROLE_LABELS, type AppUser } from './types/auth';
 import { recalculateRiskScores } from './lib/riskMatrix';
-import { exportRisksToExcel, type ParsedWorkbookResult } from './lib/excelUtils';
+import type { ParsedWorkbookResult } from './lib/excelUtils';
 import { BerandaView } from './components/BerandaView';
 import { DashboardView } from './components/DashboardView';
 import { PetaRisikoView } from './components/PetaRisikoView';
-import { RegisterView } from './components/RegisterView';
+import { RegisterView, type RegisterFilterPreset } from './components/RegisterView';
 import { PemantauanView } from './components/PemantauanView';
 import { KonteksUnitView } from './components/KonteksUnitView';
 import { KriteriaView } from './components/KriteriaView';
 import { ImportExportView } from './components/ImportExportView';
-import { RiskDetailDrawer } from './components/RiskDetailDrawer';
-import type { HeatmapStage } from './components/RiskHeatmap';
+import { UsersRolesView } from './components/UsersRolesView';
+import { LoginView } from './components/LoginView';
+import { UnitSelectView } from './components/UnitSelectView';
+import { RiskDetailDrawer, type DrawerSection } from './components/RiskDetailDrawer';
 
 const STORAGE_KEY = 'sistem_mr_dataset_v1';
+const USERS_STORAGE_KEY = 'sistem_mr_users_v1';
+const CURRENT_USER_STORAGE_KEY = 'sistem_mr_current_user_v1';
 const initialDataset = initialDataRaw as RiskWorkbookDataset;
 
 function loadStoredDataset(): RiskWorkbookDataset {
@@ -47,6 +53,39 @@ function loadStoredDataset(): RiskWorkbookDataset {
   return initialDataset;
 }
 
+function loadStoredUsers(): AppUser[] {
+  try {
+    const raw = localStorage.getItem(USERS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const hasAdmin = parsed.some(
+          (u: AppUser) => u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+        );
+        const normalized = parsed.map((u: AppUser) =>
+          u.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+            ? { ...u, role: 'admin' as const, unitId: null }
+            : u.role === 'admin'
+            ? { ...u, role: 'atasan' as const }
+            : u
+        );
+        return hasAdmin ? normalized : [INITIAL_USERS[0], ...normalized];
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return INITIAL_USERS;
+}
+
+function loadStoredCurrentUserId(): string | null {
+  try {
+    return localStorage.getItem(CURRENT_USER_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'beranda', label: 'Beranda', icon: Home },
   { id: 'dashboard', label: 'Ringkasan', icon: LayoutDashboard },
@@ -56,6 +95,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'konteks', label: 'Unit & Konteks', icon: Building2 },
   { id: 'kriteria', label: 'Kriteria & Matriks', icon: BookOpen },
   { id: 'import-export', label: 'Import & Export', icon: FileSpreadsheet },
+  { id: 'users', label: 'Kelola Role', icon: Users },
 ];
 
 const PAGE_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
@@ -91,22 +131,70 @@ const PAGE_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
     title: 'Import & Export Excel',
     subtitle: 'Tambahkan data dari file Excel baru atau unduh laporan konsolidasi.',
   },
+  users: {
+    title: 'Kelola Pengguna & Role',
+    subtitle: 'Tentukan peran dan akses bagian atau cabang setiap akun pengguna.',
+  },
 };
 
 export default function App() {
   const [dataset, setDataset] = useState<RiskWorkbookDataset>(loadStoredDataset);
+  const [users, setUsers] = useState<AppUser[]>(loadStoredUsers);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(loadStoredCurrentUserId);
   const [activeTab, setActiveTab] = useState<NavTab>('beranda');
   const [scope, setScope] = useState<ScopeMode>('unique');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [editingRisk, setEditingRisk] = useState<RiskItem | null>(null);
+  const [drawerSection, setDrawerSection] = useState<DrawerSection>('identifikasi');
   const [isNewRisk, setIsNewRisk] = useState(false);
-  const [registerPreset, setRegisterPreset] = useState<{
-    level?: RiskLevel;
-    stage?: HeatmapStage;
-    prob?: number;
-    dampak?: number;
-  } | null>(null);
+
+  const openRiskDrawer = (risk: RiskItem, section: DrawerSection = 'identifikasi') => {
+    setIsNewRisk(false);
+    setDrawerSection(section);
+    setEditingRisk(risk);
+  };
+  const [registerPreset, setRegisterPreset] = useState<RegisterFilterPreset | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const currentUser = useMemo(
+    () => users.find((u) => u.id === currentUserId) || null,
+    [users, currentUserId]
+  );
+
+  const isAdmin =
+    currentUser?.role === 'admin' &&
+    currentUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+  const isUnitRole = currentUser?.role === 'unit';
+  const assignedUnit = useMemo(
+    () =>
+      isUnitRole && currentUser?.unitId
+        ? dataset.units.find((u) => u.id === currentUser.unitId) || null
+        : null,
+    [isUnitRole, currentUser?.unitId, dataset.units]
+  );
+
+  const effectiveScope: ScopeMode =
+    isUnitRole && currentUser?.unitId ? currentUser.unitId : scope;
+
+  const visibleUnits = useMemo(
+    () => (isUnitRole && assignedUnit ? [assignedUnit] : dataset.units),
+    [isUnitRole, assignedUnit, dataset.units]
+  );
+
+  const visibleNavItems = useMemo(
+    () =>
+      NAV_ITEMS.filter((item) => {
+        if (item.id === 'users') return isAdmin;
+        if (item.id === 'import-export') return !isUnitRole;
+        return true;
+      }),
+    [isAdmin, isUnitRole]
+  );
+
+  const effectiveTab: NavTab =
+    (activeTab === 'users' && !isAdmin) || (activeTab === 'import-export' && isUnitRole)
+      ? 'beranda'
+      : activeTab;
 
   useEffect(() => {
     try {
@@ -115,6 +203,26 @@ export default function App() {
       // ignore quota errors
     }
   }, [dataset]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+    } catch {
+      // ignore quota errors
+    }
+  }, [users]);
+
+  useEffect(() => {
+    try {
+      if (currentUserId) {
+        localStorage.setItem(CURRENT_USER_STORAGE_KEY, currentUserId);
+      } else {
+        localStorage.removeItem(CURRENT_USER_STORAGE_KEY);
+      }
+    } catch {
+      // ignore quota errors
+    }
+  }, [currentUserId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -128,10 +236,100 @@ export default function App() {
   );
 
   const scopedRisks = useMemo(() => {
-    if (scope === 'all') return dataset.risks;
-    if (scope === 'unique') return dataset.risks.filter((r) => uniqueUnitIds.has(r.unitId));
-    return dataset.risks.filter((r) => r.unitId === scope);
-  }, [dataset.risks, scope, uniqueUnitIds]);
+    if (effectiveScope === 'all') return dataset.risks;
+    if (effectiveScope === 'unique') return dataset.risks.filter((r) => uniqueUnitIds.has(r.unitId));
+    return dataset.risks.filter((r) => r.unitId === effectiveScope);
+  }, [dataset.risks, effectiveScope, uniqueUnitIds]);
+
+  const scopeLabel = useMemo(() => {
+    if (isUnitRole && assignedUnit) return assignedUnit.shortName;
+    if (effectiveScope === 'unique') return `${uniqueUnitIds.size} unit aktif`;
+    if (effectiveScope === 'all') return `Semua ${dataset.units.length} unit`;
+    return dataset.units.find((u) => u.id === effectiveScope)?.shortName || 'Unit';
+  }, [isUnitRole, assignedUnit, effectiveScope, uniqueUnitIds.size, dataset.units]);
+
+  const handleSignInExisting = (user: AppUser) => {
+    setCurrentUserId(user.id);
+    setActiveTab('beranda');
+    setRegisterPreset(null);
+    setScope(user.role === 'unit' && user.unitId ? user.unitId : 'unique');
+    setToast(`Masuk sebagai ${user.name}.`);
+  };
+
+  const handleSignInNewEmail = (name: string, email: string) => {
+    const newUser: AppUser = {
+      id: `user-${Date.now()}`,
+      name,
+      email,
+      role: 'unit',
+      unitId: null,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setUsers((prev) => [...prev, newUser]);
+    setCurrentUserId(newUser.id);
+    setActiveTab('beranda');
+    setRegisterPreset(null);
+  };
+
+  const handlePickUnit = (unitId: string) => {
+    if (!currentUser) return;
+    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? { ...u, unitId } : u)));
+    setScope(unitId);
+    setActiveTab('beranda');
+    const unitName = dataset.units.find((u) => u.id === unitId)?.shortName || 'unit';
+    setToast(`Masuk ke dashboard ${unitName}.`);
+  };
+
+  const handleLogout = () => {
+    setCurrentUserId(null);
+    setMobileMenuOpen(false);
+    setEditingRisk(null);
+    setIsNewRisk(false);
+    setRegisterPreset(null);
+  };
+
+  const handleAddUser = (payload: Omit<AppUser, 'id' | 'createdAt'>) => {
+    const exists = users.some((u) => u.email.toLowerCase() === payload.email.toLowerCase());
+    if (exists) {
+      setToast('Email tersebut sudah terdaftar.');
+      return;
+    }
+    const safeRole = payload.role === 'admin' ? 'unit' : payload.role;
+    const nextUser: AppUser = {
+      ...payload,
+      role: safeRole,
+      unitId: safeRole === 'unit' ? payload.unitId : null,
+      id: `user-${Date.now()}`,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    setUsers((prev) => [...prev, nextUser]);
+    setToast(`Akun ${nextUser.email} ditambahkan.`);
+  };
+
+  const handleUpdateUser = (userId: string, patch: Partial<AppUser>) => {
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== userId) return u;
+        const isPrimary = u.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+        if (isPrimary) return u;
+        const safeRole = patch.role === 'admin' ? u.role : (patch.role ?? u.role);
+        return {
+          ...u,
+          ...patch,
+          role: safeRole,
+          unitId: safeRole === 'unit' ? (patch.unitId !== undefined ? patch.unitId : u.unitId) : null,
+        };
+      })
+    );
+    setToast('Perubahan akses pengguna disimpan.');
+  };
+
+  const handleDeleteUser = (userId: string) => {
+    const target = users.find((u) => u.id === userId);
+    if (!target || target.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) return;
+    setUsers((prev) => prev.filter((u) => u.id !== userId));
+    setToast(`Akun ${target.email} dihapus.`);
+  };
 
   const handleSaveRisk = (risk: RiskItem, isNew: boolean) => {
     const clean = recalculateRiskScores(risk);
@@ -186,8 +384,10 @@ export default function App() {
 
   const handleAddNewRisk = () => {
     const defaultUnit =
-      scope !== 'all' && scope !== 'unique'
-        ? dataset.units.find((u) => u.id === scope) || dataset.units[0]
+      isUnitRole && assignedUnit
+        ? assignedUnit
+        : effectiveScope !== 'all' && effectiveScope !== 'unique'
+        ? dataset.units.find((u) => u.id === effectiveScope) || dataset.units[0]
         : dataset.units.find((u) => !u.isDuplicateTemplate) || dataset.units[0];
     const nextNum = dataset.risks.filter((r) => r.unitId === defaultUnit.id).length + 1;
     const prefix = defaultUnit.shortName
@@ -200,6 +400,7 @@ export default function App() {
       .slice(0, 3) || 'MR';
 
     setIsNewRisk(true);
+    setDrawerSection('identifikasi');
     setEditingRisk({
       id: `${defaultUnit.id}-${Date.now()}`,
       code: `R-${prefix}-${String(nextNum).padStart(2, '0')}`,
@@ -273,24 +474,7 @@ export default function App() {
     localStorage.removeItem(STORAGE_KEY);
     setDataset(initialDataset);
     setScope('unique');
-    setToast('Data dikembalikan ke 15 file Excel awal.');
-  };
-
-  const handleQuickExport = () => {
-    const scopeLabel =
-      scope === 'unique'
-        ? 'Konsolidasi_Aktif'
-        : scope === 'all'
-        ? 'Semua_14_Unit'
-        : dataset.units.find((u) => u.id === scope)?.shortName.replace(/[^a-zA-Z0-9]+/g, '_') || 'Unit';
-    const exportUnits =
-      scope === 'unique'
-        ? dataset.units.filter((u) => !u.isDuplicateTemplate)
-        : scope === 'all'
-        ? dataset.units
-        : dataset.units.filter((u) => u.id === scope);
-    exportRisksToExcel(exportUnits, scopedRisks, `Laporan_MR_${scopeLabel}.xlsx`);
-    setToast('File Excel laporan berhasil diunduh.');
+    setToast('Data dikembalikan ke kondisi awal.');
   };
 
   const handleNavigate = (tab: NavTab) => {
@@ -301,7 +485,31 @@ export default function App() {
     }
   };
 
-  const pageMeta = PAGE_TITLES[activeTab];
+  // Auth Gate 1: Simulated Google Sign-In
+  if (!currentUser) {
+    return (
+      <LoginView
+        users={users}
+        units={dataset.units}
+        onSignInExisting={handleSignInExisting}
+        onSignInNewEmail={handleSignInNewEmail}
+      />
+    );
+  }
+
+  // Auth Gate 2: First-time unit user picks their Bagian / Bidang / Cabang
+  if (currentUser.role === 'unit' && !currentUser.unitId) {
+    return (
+      <UnitSelectView
+        user={currentUser}
+        units={dataset.units}
+        onPickUnit={handlePickUnit}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  const pageMeta = PAGE_TITLES[effectiveTab];
 
   return (
     <div className="min-h-screen bg-[#f3f6fb] flex">
@@ -344,9 +552,9 @@ export default function App() {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = effectiveTab === item.id;
             return (
               <button
                 key={item.id}
@@ -365,14 +573,25 @@ export default function App() {
           })}
         </nav>
 
-        <div className="px-5 py-4 border-t border-white/10 text-xs text-slate-300/80 leading-relaxed">
-          <div className="text-white font-medium">Kerangka ISO 31000</div>
-          <div className="mt-0.5 tabular-nums">
-            {dataset.units.length} unit · {dataset.risks.filter((r) => uniqueUnitIds.has(r.unitId)).length} risiko unik
+        <div className="px-4 py-4 border-t border-white/10 text-xs text-slate-300/85 space-y-3">
+          <div className="min-w-0">
+            <div className="text-white font-semibold truncate">{currentUser.name}</div>
+            <div className="text-[11px] text-sky-200/80 truncate mt-0.5">
+              {ROLE_LABELS[currentUser.role]}
+              {isUnitRole && assignedUnit ? ` · ${assignedUnit.shortName}` : ''}
+            </div>
+            <div className="text-[11px] text-slate-400 truncate mt-0.5">
+              {currentUser.email}
+            </div>
           </div>
-          <div className="mt-1 text-[11px] text-sky-200/60">
-            Data tersimpan lokal di browser
-          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 text-xs font-medium text-white transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Keluar / Ganti Akun
+          </button>
         </div>
       </aside>
 
@@ -399,27 +618,19 @@ export default function App() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => window.print()}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              onClick={handleAddNewRisk}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0f3d6e] rounded-lg hover:bg-[#0c3159] transition-colors whitespace-nowrap shrink-0 shadow-xs"
             >
-              <Printer className="w-3.5 h-3.5" />
-              Cetak PDF
-            </button>
-            <button
-              type="button"
-              onClick={handleQuickExport}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#0f3d6e] rounded-lg hover:bg-[#0c3159] transition-colors whitespace-nowrap shrink-0 shadow-xs"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export Excel
+              <Plus className="w-3.5 h-3.5" />
+              Tambah Risiko
             </button>
           </div>
         </header>
 
         {/* Main Viewport */}
         <main className="flex-1 px-4 sm:px-6 py-6 max-w-[1440px] w-full mx-auto">
-          {/* Workspace Context Header & Scope Selector (hidden on Beranda since hero anchors the page) */}
-          {activeTab !== 'beranda' && (
+          {/* Workspace Context Header & Scope Selector */}
+          {effectiveTab !== 'beranda' && (
             <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div>
                 <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
@@ -428,53 +639,68 @@ export default function App() {
                 <p className="text-sm text-slate-500 mt-1">{pageMeta.subtitle}</p>
               </div>
 
-              {activeTab !== 'konteks' && activeTab !== 'kriteria' && activeTab !== 'import-export' && (
-                <label className="flex items-center gap-2 text-xs shrink-0 no-print">
-                  <span className="text-slate-500 font-medium whitespace-nowrap">Cakupan Data:</span>
-                  <select
-                    value={scope}
-                    onChange={(e) => setScope(e.target.value)}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-[#0f3d6e] focus:outline-none min-w-[210px]"
-                  >
-                    <option value="unique">Konsolidasi Aktif ({uniqueUnitIds.size} Unit · Unik)</option>
-                    <option value="all">Semua {dataset.units.length} Unit (termasuk draf)</option>
-                    <optgroup label="Per Bagian / Cabang">
-                      {dataset.units.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.shortName} ({u.riskCount}){u.isDuplicateTemplate ? ' — draf' : ''}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </label>
-              )}
+              {effectiveTab !== 'konteks' &&
+                effectiveTab !== 'kriteria' &&
+                effectiveTab !== 'import-export' &&
+                effectiveTab !== 'users' && (
+                  isUnitRole ? (
+                    <div className="text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2 shrink-0 whitespace-nowrap">
+                      Unit: <span className="text-slate-900 font-semibold">{assignedUnit?.shortName || '-'}</span>
+                    </div>
+                  ) : (
+                    <label className="flex items-center gap-2 text-xs shrink-0 no-print">
+                      <span className="text-slate-500 font-medium whitespace-nowrap">Cakupan Data:</span>
+                      <select
+                        value={effectiveScope}
+                        onChange={(e) => setScope(e.target.value)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 focus:border-[#0f3d6e] focus:outline-none min-w-[210px]"
+                      >
+                        <option value="unique">Konsolidasi ({uniqueUnitIds.size} Unit)</option>
+                        <option value="all">Semua Unit ({dataset.units.length})</option>
+                        <optgroup label="Per Bagian / Cabang">
+                          {dataset.units.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.shortName} ({u.riskCount})
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </label>
+                  )
+                )}
             </div>
           )}
 
-          {activeTab === 'beranda' && (
+          {effectiveTab === 'beranda' && (
             <BerandaView
-              units={dataset.units}
-              allRisks={dataset.risks}
+              scopedRisks={scopedRisks}
+              scopeLabel={scopeLabel}
               onNavigate={handleNavigate}
-              onJumpToUnit={(unitId) => {
-                setScope(unitId);
-                setRegisterPreset(null);
+              onJumpToRegister={(opts) => {
+                setRegisterPreset({
+                  colMode: opts?.mode === 'analisis' ? 'analisis' : opts?.mode === 'evaluasi' ? 'evaluasi' : 'ringkas',
+                });
                 setActiveTab('register');
               }}
-              onAddRisk={handleAddNewRisk}
+              onSelectRisk={openRiskDrawer}
+              onQuickUpdateRisk={(riskId, patch) => {
+                handleQuickUpdateRisk(riskId, patch);
+                if (patch.statusPemantauan === 'Dilaksanakan') {
+                  setToast('Progres ditandai selesai.');
+                } else if (patch.statusPemantauan) {
+                  setToast(`Status diubah ke ${patch.statusPemantauan}.`);
+                }
+              }}
             />
           )}
 
-          {activeTab === 'dashboard' && (
+          {effectiveTab === 'dashboard' && (
             <DashboardView
-              units={dataset.units}
+              units={visibleUnits}
               scopedRisks={scopedRisks}
-              allRisks={dataset.risks}
-              scope={scope}
-              onSelectRisk={(r) => {
-                setIsNewRisk(false);
-                setEditingRisk(r);
-              }}
+              allRisks={isUnitRole ? scopedRisks : dataset.risks}
+              scope={effectiveScope}
+              onSelectRisk={openRiskDrawer}
               onNavigate={handleNavigate}
               onJumpToRegister={(preset) => {
                 setRegisterPreset(preset || null);
@@ -483,56 +709,49 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'peta' && (
+          {effectiveTab === 'peta' && (
             <PetaRisikoView
               scopedRisks={scopedRisks}
-              onSelectRisk={(r) => {
-                setIsNewRisk(false);
-                setEditingRisk(r);
-              }}
+              onSelectRisk={openRiskDrawer}
             />
           )}
 
-          {activeTab === 'register' && (
+          {effectiveTab === 'register' && (
             <RegisterView
-              units={dataset.units}
+              units={visibleUnits}
               scopedRisks={scopedRisks}
               filterPreset={registerPreset}
               onClearPreset={() => setRegisterPreset(null)}
-              onSelectRisk={(r) => {
-                setIsNewRisk(false);
-                setEditingRisk(r);
-              }}
+              onSelectRisk={openRiskDrawer}
+              onAddRisk={handleAddNewRisk}
+              onDeleteRisk={handleDeleteRisk}
+            />
+          )}
+
+          {effectiveTab === 'pemantauan' && (
+            <PemantauanView
+              scopedRisks={scopedRisks}
+              onQuickUpdateRisk={handleQuickUpdateRisk}
+              onSelectRisk={openRiskDrawer}
               onAddRisk={handleAddNewRisk}
             />
           )}
 
-          {activeTab === 'pemantauan' && (
-            <PemantauanView
-              scopedRisks={scopedRisks}
-              onQuickUpdateRisk={handleQuickUpdateRisk}
-              onSelectRisk={(r) => {
-                setIsNewRisk(false);
-                setEditingRisk(r);
-              }}
-            />
-          )}
-
-          {activeTab === 'konteks' && (
+          {effectiveTab === 'konteks' && (
             <KonteksUnitView
-              units={dataset.units}
-              allRisks={dataset.risks}
+              units={visibleUnits}
+              allRisks={isUnitRole ? scopedRisks : dataset.risks}
               onUpdateUnit={handleUpdateUnit}
               onSelectUnitScope={(unitId) => {
-                setScope(unitId);
+                if (!isUnitRole) setScope(unitId);
                 setActiveTab('register');
               }}
             />
           )}
 
-          {activeTab === 'kriteria' && <KriteriaView />}
+          {effectiveTab === 'kriteria' && <KriteriaView />}
 
-          {activeTab === 'import-export' && (
+          {effectiveTab === 'import-export' && !isUnitRole && (
             <ImportExportView
               units={dataset.units}
               allRisks={dataset.risks}
@@ -544,6 +763,16 @@ export default function App() {
               }}
             />
           )}
+
+          {effectiveTab === 'users' && isAdmin && (
+            <UsersRolesView
+              users={users}
+              units={dataset.units}
+              onUpdateUser={handleUpdateUser}
+              onAddUser={handleAddUser}
+              onDeleteUser={handleDeleteUser}
+            />
+          )}
         </main>
       </div>
 
@@ -551,7 +780,8 @@ export default function App() {
       <RiskDetailDrawer
         risk={editingRisk}
         isNew={isNewRisk}
-        units={dataset.units}
+        initialSection={drawerSection}
+        units={visibleUnits}
         onClose={() => {
           setEditingRisk(null);
           setIsNewRisk(false);

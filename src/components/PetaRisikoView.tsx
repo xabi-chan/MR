@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, ClipboardEdit, RefreshCw } from 'lucide-react';
 import type { RiskItem } from '../types/risk';
 import { RISK_LEVEL_META } from '../lib/riskMatrix';
 import { RiskHeatmap, getStageCoords, type HeatmapStage } from './RiskHeatmap';
+import type { DrawerSection } from './RiskDetailDrawer';
 
 interface PetaRisikoViewProps {
   scopedRisks: RiskItem[];
-  onSelectRisk: (risk: RiskItem) => void;
+  onSelectRisk: (risk: RiskItem, section?: DrawerSection) => void;
 }
 
 export function PetaRisikoView({ scopedRisks, onSelectRisk }: PetaRisikoViewProps) {
@@ -195,38 +196,62 @@ export function PetaRisikoView({ scopedRisks, onSelectRisk }: PetaRisikoViewProp
           ) : (
             <div className="divide-y divide-slate-100">
               {selectedRisks.map((r) => (
-                <button
+                <div
                   key={r.id}
-                  type="button"
-                  onClick={() => onSelectRisk(r)}
-                  className="w-full px-5 py-3.5 text-left hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="w-full px-5 py-3.5 hover:bg-slate-50 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <div className="text-xs text-slate-500 font-mono">
                       {r.code} <span className="font-sans">· {r.unitName} · {r.kategori}</span>
                     </div>
-                    <div className="text-sm font-medium text-slate-900 mt-0.5">{r.pernyataan}</div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectRisk(r, 'identifikasi')}
+                      className="text-left text-sm font-medium text-slate-900 hover:text-[#0f3d6e] hover:underline mt-0.5"
+                    >
+                      {r.pernyataan}
+                    </button>
                     {r.uraianRtp && (
                       <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">
                         RTP: {r.uraianRtp}
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-4 text-xs font-mono tabular-nums shrink-0">
-                    <div>
-                      <span className="text-slate-400">INH</span>{' '}
-                      <strong className="text-slate-900">{r.inhScore || '—'}</strong>
+                  <div className="flex flex-wrap items-center gap-4 shrink-0">
+                    <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
+                      <div>
+                        <span className="text-slate-400">INH</span>{' '}
+                        <strong className="text-slate-900">{r.inhScore || '—'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">RES</span>{' '}
+                        <strong className="text-slate-900">{r.resScore || '—'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">TRT</span>{' '}
+                        <strong className="text-emerald-700">{r.treatScore || '—'}</strong>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-slate-400">RES</span>{' '}
-                      <strong className="text-slate-900">{r.resScore || '—'}</strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">TRT</span>{' '}
-                      <strong className="text-emerald-700">{r.treatScore || '—'}</strong>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onSelectRisk(r, 'evaluasi')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0f3d6e] bg-sky-50 border border-sky-200 rounded-md hover:bg-sky-100 whitespace-nowrap"
+                      >
+                        <ClipboardEdit className="w-3 h-3" />
+                        Evaluasi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectRisk(r, 'pemantauan')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Update
+                      </button>
                     </div>
                   </div>
-                </button>
+                </div>
               ))}
             </div>
           )}
