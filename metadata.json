@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Sistem Manajemen Risiko",
+  "description": "Aplikasi web manajemen risiko terpadu berbasis ISO 31000 untuk konsolidasi, pemetaan, analisis, evaluasi, dan pemantauan seluruh bagian dan cabang.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
